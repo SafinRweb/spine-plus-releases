@@ -119,6 +119,19 @@ class UiSettings private constructor(context: Context) {
         if (!DemoMode.enabled) prefs.edit { putString(KEY_THEME, choice.name) }
     }
 
+    private val _playerLayout = MutableStateFlow(
+        PlayerLayout.entries.firstOrNull { it.name == (DemoMode.playerLayout ?: prefs.getString(KEY_PLAYER_LAYOUT, null)) }
+            ?: PlayerLayout.Standing,
+    )
+
+    /** How Now playing is laid out: the title standing with the blue rising, or lying flat with a bar. */
+    val playerLayout: StateFlow<PlayerLayout> = _playerLayout.asStateFlow()
+
+    fun setPlayerLayout(layout: PlayerLayout) {
+        _playerLayout.value = layout
+        if (!DemoMode.enabled) prefs.edit { putString(KEY_PLAYER_LAYOUT, layout.name) }
+    }
+
     private val _videoKeepsPlaying = MutableStateFlow(prefs.getBoolean(KEY_VIDEO_KEEPS_PLAYING, true))
 
     /** Whether a video's sound carries on, like a song, when its screen is left. */
@@ -189,6 +202,7 @@ class UiSettings private constructor(context: Context) {
         const val MAX_NAME = 24
 
         private const val KEY_THEME = "theme"
+        private const val KEY_PLAYER_LAYOUT = "player_layout"
         private const val KEY_VIDEO_KEEPS_PLAYING = "video_keeps_playing"
         private const val KEY_NAME = "name"
         private const val KEY_NAME_ASKED = "name_asked"

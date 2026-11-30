@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
@@ -61,6 +62,7 @@ import app.spine.player.playback.PlayableVideo
 import app.spine.player.ui.components.DeletePopup
 import app.spine.player.ui.components.DeleteRequest
 import app.spine.player.ui.components.ItemMenu
+import app.spine.player.ui.components.LocalOpenPlayer
 import app.spine.player.ui.components.MenuAction
 import app.spine.player.ui.components.MenuState
 import app.spine.player.ui.components.NamePopup
@@ -168,7 +170,8 @@ fun SpineApp(viewModel: LibraryViewModel) {
                 "fix" -> add(Entry(Screen.Fix, depth = 1, origin = null))
                 "pick" -> add(Entry(Screen.PickForPlaylist("Road trip", FillFrom.Both), depth = 1, origin = null))
                 "stats" -> add(Entry(Screen.Stats, depth = 1, origin = null))
-                "settings", "look", "play-colour", "shelf-colour" -> add(Entry(Screen.Settings, depth = 1, origin = null))
+                "settings", "look", "settings-playing", "play-colour", "shelf-colour" -> add(Entry(Screen.Settings, depth = 1, origin = null))
+                "playing" -> add(Entry(Screen.NowPlaying, depth = 1, origin = null))
                 "permissions" -> {
                     add(Entry(Screen.Settings, depth = 1, origin = null))
                     add(Entry(Screen.Permissions, depth = 2, origin = null))
@@ -229,10 +232,17 @@ fun SpineApp(viewModel: LibraryViewModel) {
         if (!onVideoScreen && !videoKeepsPlaying && viewModel.nowPlaying.value.isVideo) viewModel.pause()
     }
     val theme by uiSettings.theme.collectAsStateWithLifecycle()
+    val playerLayout by uiSettings.playerLayout.collectAsStateWithLifecycle()
     // Which of Settings' pages is open, null for its boxes. Kept here so it is still open
     // after a trip into the equalizer or a colour sheet.
     var settingsPage by rememberSaveable {
-        mutableStateOf(if (DemoMode.screen == "look") SettingsPage.Look else null)
+        mutableStateOf(
+            when (DemoMode.screen) {
+                "look" -> SettingsPage.Look
+                "settings-playing" -> SettingsPage.NowPlaying
+                else -> null
+            },
+        )
     }
     val showSleep by uiSettings.showSleep.collectAsStateWithLifecycle()
     val vibration by uiSettings.vibration.collectAsStateWithLifecycle()
@@ -732,6 +742,23 @@ fun SpineApp(viewModel: LibraryViewModel) {
     val openPlaying: (Rect?) -> Unit = { from ->
         open(if (nowPlaying.isVideo) Screen.VideoPlayer else Screen.NowPlaying, from)
     }
+    // A song strip tapped twice opens the screen of what was tapped. The strip is passed in
+    // and not read from the player, which may not have caught up with the first tap yet.
+    // If a player screen is already open underneath (the queue and the screens reached from
+    // Now playing lie over it), it is gone back to, and no second one is laid on top.
+    val openPlayerFor: (Song, Rect?) -> Unit = { song, from ->
+        val wanted = if (song.isVideo) Screen.VideoPlayer else Screen.NowPlaying
+        val at = backStack.indexOfLast { it.screen == Screen.NowPlaying || it.screen == Screen.VideoPlayer }
+        if (at < 0) {
+            open(wanted, from)
+        } else {
+            if (backStack[at].screen != wanted) backStack[at] = Entry(wanted, depth = at, origin = null)
+            if (at < backStack.lastIndex) {
+                opening = false
+                backStack.removeRange(at + 1, backStack.size)
+            }
+        }
+    }
     val videoActions = remember {
         VideoActions(
             showOn = viewModel::showVideoOn,
@@ -824,6 +851,7 @@ fun SpineApp(viewModel: LibraryViewModel) {
                     .fillMaxSize()
                     .reveal(entry.origin, if (moves) shown else 1f),
             ) {
+                CompositionLocalProvider(LocalOpenPlayer provides openPlayerFor) {
                 when (val screen = entry.screen) {
                     Screen.Shelf -> ShelfScreen(
                         name = name,
@@ -948,6 +976,7 @@ fun SpineApp(viewModel: LibraryViewModel) {
                     }
 
                     Screen.NowPlaying -> NowPlayingScreen(
+                        layout = playerLayout,
                         nowPlaying = nowPlaying,
                         showSeekHint = seekUses < SEEK_HINT_USES,
                         onBack = back,
@@ -1226,6 +1255,8 @@ fun SpineApp(viewModel: LibraryViewModel) {
                             onShowSleepChange = uiSettings::setShowSleep,
                             showLyrics = showLyrics,
                             onShowLyricsChange = uiSettings::setShowLyrics,
+                            playerLayout = playerLayout,
+                            onPlayerLayoutChange = uiSettings::setPlayerLayout,
                             animations = animations,
                             onAnimationsChange = uiSettings::setAnimations,
                             vibration = vibration,
@@ -1295,6 +1326,7 @@ fun SpineApp(viewModel: LibraryViewModel) {
                             onPlaySong = viewModel::play,
                         )
                     }
+                }
                 }
             }
         }

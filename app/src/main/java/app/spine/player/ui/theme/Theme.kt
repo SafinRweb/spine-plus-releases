@@ -43,6 +43,12 @@ val Ink: Color get() = Palette.shelf.ink
  */
 val InkOnPaper: Color get() = if (Palette.dark) Palette.shelf.line else Palette.shelf.ink
 
+/**
+ * Icons on a white button. The button is white in light and in dark alike, so what sits on it
+ * must not follow the paper: [PaperText] turns light in dark mode and would vanish.
+ */
+val OnWhite = Color(0xFF111113)
+
 /** The play colour: whatever has been played fills with this. The user picks it. */
 val Play: Color get() = Palette.play
 

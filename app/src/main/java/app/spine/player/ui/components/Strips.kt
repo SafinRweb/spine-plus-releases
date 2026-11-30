@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -26,6 +27,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.node.Ref
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -36,6 +38,36 @@ import app.spine.player.playback.NowPlaying
 import app.spine.player.ui.theme.Ink
 import app.spine.player.ui.theme.InkMuted
 import app.spine.player.ui.theme.OnPlayMuted
+
+/**
+ * Opens the player screen for a song or a video, growing out of [from] when it is known.
+ * Set by the app around its screens; a strip tapped twice calls it. Null where there is
+ * no player to open, such as a preview.
+ */
+val LocalOpenPlayer = staticCompositionLocalOf<((song: Song, from: Rect?) -> Unit)?> { null }
+
+/**
+ * Tells the second tap of a double tap from a first one, without holding the first back:
+ * a tap acts at once, and a second one soon after is recognised as the pair's other half.
+ *
+ * Each strip keeps its own. A list whose rows move when one is tapped (the queue) shares
+ * one between its strips, so the second tap counts wherever the row has gone.
+ */
+class TapPair {
+    private var lastTapMs = 0L
+
+    /** True when the first tap paused the song, so the second has to start it again. */
+    var firstPaused = false
+
+    /** Call on every tap. True for a tap that follows another within [withinMs]. */
+    fun isSecond(withinMs: Long): Boolean {
+        val now = android.os.SystemClock.uptimeMillis()
+        val second = now - lastTapMs <= withinMs
+        // A third quick tap starts a new pair instead of counting as another second.
+        lastTapMs = if (second) 0L else now
+        return second
+    }
+}
 
 /** How a strip relates to the player. */
 enum class StripState { Idle, Playing, Paused }
@@ -52,6 +84,10 @@ fun stripState(song: Song, nowPlaying: NowPlaying): StripState = when {
  *
  * The loaded song fills with blue to [fill] and shows a pause or play mark, because
  * tapping it pauses or resumes. Long-press opens the song menu.
+ *
+ * Tapping twice plays it and opens the player (see [LocalOpenPlayer]). The first tap is
+ * not held back to wait for a second: it plays at once, and the second only adds the
+ * opening. Where a second tap should mean something else, [opensPlayer] is false.
  */
 @Composable
 fun SongStrip(
@@ -74,8 +110,15 @@ fun SongStrip(
      */
     level: (() -> Float)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    opensPlayer: Boolean = true,
+    /** Shared by the strips of a list whose rows move when tapped; null for a strip's own. */
+    tapPair: TapPair? = null,
 ) {
     val isCurrent = state != StripState.Idle
+    val openPlayer = LocalOpenPlayer.current.takeIf { opensPlayer }
+    val ownTaps = remember { TapPair() }
+    val taps = tapPair ?: ownTaps
+    val doubleTapMs = LocalViewConfiguration.current.doubleTapTimeoutMillis
     // Only flips as the blue passes the middle of the strip, not on every frame.
     val covered by remember(level) { derivedStateOf { level != null && level() >= 0.5f } }
     val secondary = if (isCurrent || onBlue || covered) OnPlayMuted else InkMuted
@@ -83,7 +126,20 @@ fun SongStrip(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = minHeight)
-            .pressable({ onClick() }, onLongPress)
+            .pressable(
+                { bounds ->
+                    if (openPlayer != null && taps.isSecond(doubleTapMs)) {
+                        // The first tap of the pair paused a song that was playing: a double
+                        // tap means "play this and show it", so it is started again.
+                        if (taps.firstPaused) onClick()
+                        openPlayer(song, bounds)
+                    } else {
+                        taps.firstPaused = state == StripState.Playing
+                        onClick()
+                    }
+                },
+                onLongPress,
+            )
             .background(background)
             .then(
                 if (level != null) Modifier.risingFill(fraction = level) else Modifier.risingFill(smoothProgress(fill)),

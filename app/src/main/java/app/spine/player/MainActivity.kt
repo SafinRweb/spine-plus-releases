@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
         val debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         DemoMode.saveStats = debuggable && intent.getBooleanExtra("savestats", false)
         DemoMode.quiet = debuggable && intent.getBooleanExtra("quiet", false)
+        DemoMode.playerLayout = if (debuggable) intent.getStringExtra("layout") else null
         DemoMode.wide = debuggable && intent.getBooleanExtra("wide", false)
         DemoMode.start(
             demo = debuggable && intent.getBooleanExtra("demo", false),

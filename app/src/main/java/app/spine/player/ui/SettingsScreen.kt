@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import app.spine.player.ui.theme.Ink
+import app.spine.player.ui.theme.InkHairline
 import app.spine.player.ui.theme.InkMuted
 import app.spine.player.ui.theme.PaperShades
 import app.spine.player.ui.theme.Play
@@ -108,6 +109,8 @@ fun SettingsScreen(
     onShowSleepChange: (Boolean) -> Unit,
     showLyrics: Boolean,
     onShowLyricsChange: (Boolean) -> Unit,
+    playerLayout: PlayerLayout,
+    onPlayerLayoutChange: (PlayerLayout) -> Unit,
     animations: Boolean,
     onAnimationsChange: (Boolean) -> Unit,
     vibration: Boolean,
@@ -172,7 +175,8 @@ fun SettingsScreen(
                         )
                         SettingsBox(
                             title = "NOW PLAYING",
-                            state = if (shown.isEmpty()) "Nothing extra shown" else shown.joinToString(", ") + " shown",
+                            state = playerLayout.label + " · " +
+                                if (shown.isEmpty()) "nothing extra shown" else shown.joinToString(", ") + " shown",
                             onClick = { onPageChange(SettingsPage.NowPlaying) },
                         )
                     }
@@ -249,6 +253,7 @@ fun SettingsScreen(
             }
 
             SettingsPage.NowPlaying -> {
+                LayoutChooser(layout = playerLayout, onChange = onPlayerLayoutChange)
                 SettingRow(
                     label = "Lyrics on Now playing",
                     caption = "Switch off for a cleaner screen.",
@@ -519,6 +524,92 @@ private fun ThemeChooser(theme: ThemeChoice, onChange: (ThemeChoice) -> Unit) {
                     lineHeight = 18.sp,
                     fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
                 )
+            }
+        }
+    }
+}
+
+/**
+ * "Layout": two small pictures of Now playing, the chosen one ringed in the play colour.
+ * One has the title standing and the blue rising behind it; the other has the title lying
+ * flat and a bar across the screen.
+ */
+@Composable
+private fun LayoutChooser(layout: PlayerLayout, onChange: (PlayerLayout) -> Unit) {
+    val feel = rememberFeel()
+    Text(
+        text = "LAYOUT",
+        modifier = Modifier.padding(bottom = 6.dp),
+        color = PaperMuted,
+        fontSize = 13.sp,
+        lineHeight = 17.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.8.sp,
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        for (choice in PlayerLayout.entries) {
+            val chosen = choice == layout
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .selectable(selected = chosen, role = Role.RadioButton) {
+                        feel.step()
+                        onChange(choice)
+                    },
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                val ink = Ink
+                val play = Play
+                val raised = InkHairline
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(96.dp)
+                        .drawBehind {
+                            drawRect(ink)
+                            val edge = 10.dp.toPx()
+                            when (choice) {
+                                // Blue risen a third of the way, the title a bar standing at the left.
+                                PlayerLayout.Standing -> {
+                                    val risen = size.height * 0.36f
+                                    drawRect(play, Offset(0f, size.height - risen), Size(size.width, risen))
+                                    drawRect(Color.White, Offset(edge, edge), Size(8.dp.toPx(), size.height - 2 * edge))
+                                }
+                                // The title a bar lying down, and under it the bar, filled from the left.
+                                PlayerLayout.Bar -> {
+                                    val bar = 14.dp.toPx()
+                                    val top = size.height - edge - 14.dp.toPx() - bar
+                                    drawRect(Color.White, Offset(edge, top - 16.dp.toPx()), Size(size.width * 0.5f, 8.dp.toPx()))
+                                    drawRect(raised, Offset(0f, top), Size(size.width, bar))
+                                    drawRect(play, Offset(0f, top), Size(size.width * 0.36f, bar))
+                                    drawRect(Color.White, Offset(size.width * 0.36f - 1.dp.toPx(), top), Size(2.dp.toPx(), bar))
+                                }
+                            }
+                            // The round button both share.
+                            drawCircle(
+                                Color.White,
+                                radius = 5.dp.toPx(),
+                                center = Offset(
+                                    if (choice == PlayerLayout.Bar) size.width / 2 else size.width - edge - 16.dp.toPx(),
+                                    size.height - edge - 3.dp.toPx(),
+                                ),
+                            )
+                        }
+                        .border(if (chosen) 3.dp else 1.dp, if (chosen) Play else Hairline),
+                )
+                Text(
+                    text = choice.label,
+                    color = PaperText,
+                    fontSize = 14.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
+                )
+                Text(text = choice.caption, color = PaperMuted, fontSize = 13.sp, lineHeight = 17.sp)
             }
         }
     }

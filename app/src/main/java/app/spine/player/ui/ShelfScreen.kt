@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
@@ -54,10 +55,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.zIndex
+import app.spine.player.ui.components.RailIndex
+import app.spine.player.ui.components.LetterRail
 import app.spine.player.ui.components.rememberFeel
 import app.spine.player.ui.components.LocalEntrance
 import app.spine.player.ui.components.StackFrom
 import app.spine.player.ui.components.stackIn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -589,6 +593,9 @@ private fun ArtistShelf(
     }
 }
 
+/** The Songs page gets its rail of letters once it holds this many songs. */
+private const val RAIL_FROM_SONGS = 30
+
 /** Songs lie down: every song is a strip, taller for a longer song. */
 @Composable
 private fun SongList(
@@ -598,37 +605,47 @@ private fun SongList(
     actions: LibraryActions,
     onShuffleAll: () -> Unit,
 ) {
-    LazyColumn(
-        state = state,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        item(key = "header") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .stackIn(order = 2)
-                    .padding(bottom = 9.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BlockButton(text = "Shuffle all", onClick = onShuffleAll, onInk = false)
-                Text(text = songCount(library.songs.size), color = PaperMuted, fontSize = 14.sp)
+    // Where each letter starts, for the rail down the right edge.
+    val rail = remember(library.songs) { RailIndex(library.songs.map { it.title }) }
+    val scope = rememberCoroutineScope()
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = state,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            item(key = "header") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .stackIn(order = 2)
+                        .padding(bottom = 9.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BlockButton(text = "Shuffle all", onClick = onShuffleAll, onInk = false)
+                    Text(text = songCount(library.songs.size), color = PaperMuted, fontSize = 14.sp)
+                }
+            }
+            itemsIndexed(library.songs, key = { _, song -> song.id }) { index, song ->
+                val stripState = stripState(song, nowPlaying)
+                SongStrip(
+                    song = song,
+                    onClick = { actions.play(library.songs, index) },
+                    modifier = Modifier
+                        .animateItem()
+                        .stackIn(order = 3 + index),
+                    onLongPress = { bounds -> actions.songMenu(song, bounds) },
+                    state = stripState,
+                    fill = if (stripState != StripState.Idle) nowPlaying.progress else 0f,
+                )
             }
         }
-        itemsIndexed(library.songs, key = { _, song -> song.id }) { index, song ->
-            val stripState = stripState(song, nowPlaying)
-            SongStrip(
-                song = song,
-                onClick = { actions.play(library.songs, index) },
-                modifier = Modifier
-                    .animateItem()
-                    .stackIn(order = 3 + index),
-                onLongPress = { bounds -> actions.songMenu(song, bounds) },
-                state = stripState,
-                fill = if (stripState != StripState.Idle) nowPlaying.progress else 0f,
-            )
+        // A short list is all on show already; the rail is for one that has to be scrolled.
+        if (library.songs.size >= RAIL_FROM_SONGS) {
+            // The header is the list's first item, so a song is one place further down.
+            LetterRail(rail) { place -> scope.launch { state.scrollToItem(place + 1) } }
         }
     }
 }

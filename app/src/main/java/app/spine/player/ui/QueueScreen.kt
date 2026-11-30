@@ -29,6 +29,7 @@ import app.spine.player.ui.components.BackLink
 import app.spine.player.ui.components.BlockButton
 import app.spine.player.ui.components.IconTap
 import app.spine.player.ui.components.SongStrip
+import app.spine.player.ui.components.TapPair
 import app.spine.player.ui.components.SpineIcons
 import app.spine.player.ui.components.StripState
 import app.spine.player.ui.components.formatLength
@@ -115,6 +116,7 @@ fun QueueScreen(
         }
         Spacer(Modifier.height(16.dp))
 
+        val taps = remember { TapPair() }
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
@@ -145,6 +147,10 @@ fun QueueScreen(
                         song = entry.song,
                         // Tapping the loaded song pauses or resumes it; any other jumps to it.
                         onClick = { if (isCurrent) onPlayPause() else onJump(entry.index) },
+                        // Jumping to a song moves the rows, so the second tap of a double
+                        // tap lands on another row: one pair for the whole list, and that
+                        // second tap goes back to the player instead of jumping again.
+                        tapPair = taps,
                         modifier = Modifier.weight(1f),
                         state = when {
                             !isCurrent -> StripState.Idle

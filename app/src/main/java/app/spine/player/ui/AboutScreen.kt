@@ -52,6 +52,16 @@ class Release(val version: String, val date: String, val notes: List<String>)
  */
 val Releases = listOf(
     Release(
+        version = "1.2.1",
+        date = "30 November 2026",
+        notes = listOf(
+            "A rail of letters down the right edge of Songs: slide a finger along it to jump to a letter.",
+            "Tap a song twice, on any page, to play it and open the player.",
+            "A second layout for Now playing, with a bar to drag. Choose it in Settings, Now playing, Layout.",
+            "Fixed: in dark mode the pause and play mark on Now playing could not be seen.",
+        ),
+    ),
+    Release(
         version = "1.2.0",
         date = "17 November 2026",
         notes = listOf(

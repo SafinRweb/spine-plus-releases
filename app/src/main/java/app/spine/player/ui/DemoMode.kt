@@ -42,7 +42,8 @@ object DemoMode {
      * A screen to start on instead of the Shelf (extra "screen"): "fix", "settings",
      * "play-colour" and "shelf-colour" for Settings with that chooser open, "album", "artist"
      * and "playlist" for one of each, "edit-album", "edit-artist", "edit-playlist", and
-     * "welcome" or "welcome-denied" for the first-run screen.
+     * "welcome" or "welcome-denied" for the first-run screen, "playing" for Now playing, and
+     * "settings-playing" for Settings open on its Now playing page.
      */
     var screen: String? = null
 
@@ -75,6 +76,9 @@ object DemoMode {
      */
     var quiet = false
     var wide = false
+
+    /** A Now playing layout to show instead of the saved one (extra "layout": "Standing" or "Bar"). */
+    var playerLayout: String? = null
 
     /** Makes and saves the stats picture as the Stats screen opens, without a tap (extra "savestats", a boolean). */
     var saveStats = false

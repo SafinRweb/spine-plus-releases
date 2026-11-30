@@ -54,7 +54,7 @@ import app.spine.player.ui.components.formatDuration
 import app.spine.player.ui.components.risingFill
 import app.spine.player.ui.components.smoothProgress
 import app.spine.player.ui.theme.BarlowCondensed
-import app.spine.player.ui.theme.PaperText
+import app.spine.player.ui.theme.OnWhite
 import app.spine.player.ui.theme.Ink
 import app.spine.player.ui.theme.OnPlayMuted
 import kotlinx.coroutines.delay
@@ -165,7 +165,7 @@ fun LyricsScreen(
                 Icon(
                     imageVector = if (nowPlaying.isPlaying) SpineIcons.Pause else SpineIcons.Play,
                     contentDescription = if (nowPlaying.isPlaying) "Pause" else "Play",
-                    tint = PaperText,
+                    tint = OnWhite,
                     modifier = Modifier.size(24.dp),
                 )
             }
