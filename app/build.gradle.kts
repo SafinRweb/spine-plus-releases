@@ -35,8 +35,8 @@ android {
         // 1.0.0 (code 1) is the build that was uploaded to Google Play on 2026-11-14.
         // 1.1.1 (code 3) is the first Spine+ release published on GitHub, 2026-11-16.
         // 1.2.0 (code 4): the video player, playlists with videos, more stats, the name, dark, 2026-11-17.
-        versionCode = 5
-        versionName = "1.2.1"
+        versionCode = 6
+        versionName = "1.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The download engine is about 50 MB for each kind of processor, so the app is
         // built for one: 64-bit ARM, which is every phone that runs Android 11 well.
@@ -114,6 +114,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui.tooling.preview)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    testImplementation("junit:junit:4.13.2")
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.junit)
 }

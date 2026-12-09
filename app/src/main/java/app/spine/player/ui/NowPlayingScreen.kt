@@ -65,6 +65,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -143,9 +144,17 @@ fun NowPlayingScreen(
     onCycleRepeat: () -> Unit,
     isFavourite: Boolean,
     onToggleFavourite: () -> Unit,
+    /** What moves with the music above the title; shown only with the bar layout. */
+    visual: Visual = Visual.Off,
+    /** The user's own picture behind the song, and how far it is darkened, 0 to 1. */
+    backdrop: ImageBitmap? = null,
+    dim: Float = 0f,
 ) {
     if (layout == PlayerLayout.Bar) {
         NowPlayingWithBar(
+            visual = visual,
+            backdrop = backdrop,
+            dim = dim,
             nowPlaying = nowPlaying,
             onBack = onBack,
             links = links,
@@ -211,10 +220,17 @@ fun NowPlayingScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(Ink)
             .drawBehind {
+                drawRect(Ink)
+                // The user's picture shows through the blue a little as well.
+                backdrop?.let { drawBackdrop(it, dim) }
                 val filled = size.height * fraction
-                drawRect(Play, Offset(0f, size.height - filled), Size(size.width, filled))
+                drawRect(
+                    Play,
+                    Offset(0f, size.height - filled),
+                    Size(size.width, filled),
+                    alpha = if (backdrop != null) 0.85f else 1f,
+                )
             }
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
@@ -517,6 +533,9 @@ private val BarHeight = 56.dp
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NowPlayingWithBar(
+    visual: Visual,
+    backdrop: ImageBitmap?,
+    dim: Float,
     nowPlaying: NowPlaying,
     onBack: () -> Unit,
     links: List<NowPlayingLink>,
@@ -572,7 +591,10 @@ private fun NowPlayingWithBar(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Ink)
+            .drawBehind {
+                drawRect(Ink)
+                backdrop?.let { drawBackdrop(it, dim) }
+            }
             .safeDrawingPadding()
             .padding(top = 20.dp, bottom = 24.dp),
     ) {
@@ -611,6 +633,17 @@ private fun NowPlayingWithBar(
             }
         }
 
+        // A visual, if the user picked one, fills the space above the title.
+        if (visual != Visual.Off) {
+            SoundVisual(
+                visual = visual,
+                modifier = Modifier
+                    .weight(1.15f)
+                    .fillMaxWidth()
+                    .padding(top = 12.dp),
+            )
+        }
+
         // The title takes the room that is left and sits at the bottom of it, just above
         // the bar. A new song's title comes in from the side the song came from.
         AnimatedContent(
@@ -618,7 +651,7 @@ private fun NowPlayingWithBar(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(start = 20.dp, top = 16.dp, end = 20.dp, bottom = 20.dp),
+                .padding(start = 20.dp, top = if (visual != Visual.Off) 8.dp else 16.dp, end = 20.dp, bottom = 20.dp),
             transitionSpec = {
                 val from = songChangeDirection
                 (slideInHorizontally(tween(380, easing = FastOutSlowInEasing)) { from * it / 4 } +

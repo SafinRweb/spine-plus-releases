@@ -132,6 +132,18 @@ class UiSettings private constructor(context: Context) {
         if (!DemoMode.enabled) prefs.edit { putString(KEY_PLAYER_LAYOUT, layout.name) }
     }
 
+    private val _visual = MutableStateFlow(
+        Visual.entries.firstOrNull { it.name == prefs.getString(KEY_VISUAL, null) } ?: Visual.Off,
+    )
+
+    /** What moves with the music above the title, on the layout with the bar. */
+    val visual: StateFlow<Visual> = _visual.asStateFlow()
+
+    fun setVisual(visual: Visual) {
+        _visual.value = visual
+        if (!DemoMode.enabled) prefs.edit { putString(KEY_VISUAL, visual.name) }
+    }
+
     private val _videoKeepsPlaying = MutableStateFlow(prefs.getBoolean(KEY_VIDEO_KEEPS_PLAYING, true))
 
     /** Whether a video's sound carries on, like a song, when its screen is left. */
@@ -203,6 +215,7 @@ class UiSettings private constructor(context: Context) {
 
         private const val KEY_THEME = "theme"
         private const val KEY_PLAYER_LAYOUT = "player_layout"
+        private const val KEY_VISUAL = "visual"
         private const val KEY_VIDEO_KEEPS_PLAYING = "video_keeps_playing"
         private const val KEY_NAME = "name"
         private const val KEY_NAME_ASKED = "name_asked"

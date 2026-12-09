@@ -71,7 +71,14 @@ object Updater {
     private const val PREFS = "updates"
     private const val KEY_CHECKED_AT = "checked_at"
     private const val KEY_LATER = "later_version"
-    private const val ONE_DAY_MS = 24 * 60 * 60 * 1000L
+    private const val KEY_FOUND = "found_version"
+
+    /**
+     * How long the app waits before asking GitHub again by itself. A music player is rarely
+     * closed, so the look is taken each time the app comes to the front, not only when it
+     * starts, and this keeps that to a few questions a day.
+     */
+    private const val LOOK_EVERY_MS = 3 * 60 * 60 * 1000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
@@ -190,12 +197,20 @@ object Updater {
         if (current is UpdateState.Checking || current is UpdateState.Downloading || current is UpdateState.Ready) return
         val app = context.applicationContext
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (quiet && System.currentTimeMillis() - prefs.getLong(KEY_CHECKED_AT, 0) < ONE_DAY_MS) return
+        // A look already under way (a quiet one does not show as Checking).
+        if (job?.isActive == true) return
+        // A version found before and not yet installed is always looked for again, so the
+        // popup can come back after the app was closed.
+        val recently = System.currentTimeMillis() - prefs.getLong(KEY_CHECKED_AT, 0) < LOOK_EVERY_MS
+        if (quiet && recently && prefs.getString(KEY_FOUND, null) == null) return
         job = scope.launch {
             if (!quiet) _state.value = UpdateState.Checking
             try {
                 val offer = latest(REPOSITORY, installedVersion(app))
-                prefs.edit { putLong(KEY_CHECKED_AT, System.currentTimeMillis()) }
+                prefs.edit {
+                    putLong(KEY_CHECKED_AT, System.currentTimeMillis())
+                    putString(KEY_FOUND, offer?.version)
+                }
                 val kept = offer?.let { keptFile(app, it) }
                 _state.value = when {
                     offer == null -> {

@@ -2,6 +2,9 @@ package app.spine.player.playback
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.Context
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
@@ -11,7 +14,10 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import app.spine.player.MainActivity
@@ -37,6 +43,7 @@ class PlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
     private var audioShaper: AudioShaper? = null
+    private var headphonesWatch: AudioDeviceCallback? = null
     private lateinit var store: PlaybackStore
     private val scope: CoroutineScope = MainScope()
     private val handler = Handler(Looper.getMainLooper())
@@ -53,7 +60,15 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         store = PlaybackStore(this)
 
-        val player = ExoPlayer.Builder(this)
+        val sound = SoundProcessor()
+        // The app's own equalizer and effects sit in the player's audio path.
+        val renderers = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
+                DefaultAudioSink.Builder(context)
+                    .setAudioProcessors(arrayOf(sound))
+                    .build()
+        }
+        val player = ExoPlayer.Builder(this, renderers)
             // Usage and content type let the system handle audio focus: pause for calls,
             // duck for navigation prompts, stop when another player starts.
             .setAudioAttributes(
@@ -68,10 +83,25 @@ class PlaybackService : MediaSessionService() {
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
 
-        // A fixed audio session lets the equalizer attach before anything has played.
-        val audioSessionId = (getSystemService(AUDIO_SERVICE) as AudioManager).generateAudioSessionId()
-        player.audioSessionId = audioSessionId
-        audioShaper = AudioShaper(player, AudioSettings.get(this), audioSessionId, scope)
+        // A fixed audio session, so another app's equalizer can still find the player.
+        val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
+        player.audioSessionId = audioManager.generateAudioSessionId()
+        val audioSettings = AudioSettings.get(this)
+        audioShaper = AudioShaper(player, audioSettings, sound, scope)
+
+        // Bluetooth headphones coming and going, so a tuning kept for them is picked again.
+        headphonesWatch = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = look()
+            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = look()
+            private fun look() {
+                val device = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull {
+                    it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+                }
+                audioSettings.headphonesChanged(device?.productName?.toString()?.trim()?.takeIf { it.isNotEmpty() })
+                // Bluetooth hears the sound later than the phone's own speaker, so the visuals wait longer.
+                SoundLevels.leadNanos = if (device != null) 480_000_000L else 300_000_000L
+            }
+        }.also { audioManager.registerAudioDeviceCallback(it, handler) }
 
         // The sleep timer: pause at a set time, or let the player stop itself at the end of the song.
         scope.launch {
@@ -128,6 +158,8 @@ class PlaybackService : MediaSessionService() {
         SleepTimer.off()
         audioShaper?.release()
         audioShaper = null
+        headphonesWatch?.let { (getSystemService(AUDIO_SERVICE) as AudioManager).unregisterAudioDeviceCallback(it) }
+        headphonesWatch = null
         scope.cancel()
         mediaSession?.run {
             player.release()

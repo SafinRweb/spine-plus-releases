@@ -1,21 +1,25 @@
 package app.spine.player.playback
 
-import android.media.audiofx.Equalizer
 import android.os.Handler
 import android.os.Looper
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.extractor.metadata.id3.TextInformationFrame
 import androidx.media3.extractor.metadata.vorbis.VorbisComment
 import kotlin.math.pow
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
- * Applies the user's audio choices to the player: the equalizer, the fade between songs,
- * and evening out volume. Lives in the playback service.
+ * Applies the user's audio choices to the player: the equalizer and effects (shaped by
+ * [processor]), the speed effect, the fade between songs, and evening out volume. Lives in
+ * the playback service.
  *
  * The fade is a fade-out followed by a fade-in, not a true crossfade: the two songs do not
  * overlap, which would need a second player running alongside the first.
@@ -23,14 +27,11 @@ import kotlinx.coroutines.launch
 class AudioShaper(
     private val player: Player,
     private val settings: AudioSettings,
-    audioSessionId: Int,
+    private val processor: SoundProcessor,
     scope: CoroutineScope,
 ) : Player.Listener {
 
     private val handler = Handler(Looper.getMainLooper())
-
-    // Some phones ship without an equalizer effect, or refuse to attach one.
-    private val equalizer: Equalizer? = runCatching { Equalizer(0, audioSessionId) }.getOrNull()
 
     /** How much to turn the loaded song down, from its volume tag; 1 when it has none. */
     private var tagVolume = 1f
@@ -46,18 +47,10 @@ class AudioShaper(
     }
 
     init {
-        if (equalizer == null) {
-            settings.eqUnavailable.value = true
-        } else {
-            val range = equalizer.bandLevelRange
-            val count = equalizer.numberOfBands.toInt()
-            settings.bands.value = EqBands(
-                // The platform reports milliHertz.
-                centerHz = (0 until count).map { equalizer.getCenterFreq(it.toShort()) / 1000 },
-                minMb = range[0].toInt(),
-                maxMb = range[1].toInt(),
-            )
-            scope.launch { settings.eq.collect(::applyEqualizer) }
+        // Handed to the audio thread whole; it picks it up with the next piece of sound.
+        scope.launch { combine(settings.eq, settings.effects, ::SoundShape).collect { processor.shape = it } }
+        scope.launch {
+            settings.effects.map { it.playbackSpeed }.distinctUntilChanged().collect { applySpeed() }
         }
         scope.launch { settings.fadeSeconds.collect { restartTick() } }
         scope.launch { settings.normalize.collect { applyVolume() } }
@@ -67,18 +60,13 @@ class AudioShaper(
     fun release() {
         handler.removeCallbacks(tick)
         player.removeListener(this)
-        equalizer?.release()
     }
 
-    private fun applyEqualizer(eq: EqSettings) {
-        val effect = equalizer ?: return
-        val bands = settings.bands.value ?: return
-        runCatching {
-            bands.centerHz.indices.forEach { band ->
-                val level = eq.levelsMb.getOrElse(band) { 0 }.coerceIn(bands.minMb, bands.maxMb)
-                effect.setBandLevel(band.toShort(), level.toShort())
-            }
-            effect.enabled = eq.enabled
+    /** The speed effect, with the pitch moving with it as on a record. */
+    private fun applySpeed() {
+        val speed = settings.effects.value.playbackSpeed
+        if (player.playbackParameters.speed != speed || player.playbackParameters.pitch != speed) {
+            player.playbackParameters = PlaybackParameters(speed, speed)
         }
     }
 
@@ -89,6 +77,8 @@ class AudioShaper(
         fadingIn = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && settings.fadeSeconds.value > 0
         tagVolume = 1f
         applyVolume()
+        // A speed chosen for one video does not carry over to the next song.
+        applySpeed()
     }
 
     override fun onTracksChanged(tracks: Tracks) {

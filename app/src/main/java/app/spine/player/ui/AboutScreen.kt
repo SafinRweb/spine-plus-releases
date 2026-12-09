@@ -52,6 +52,17 @@ class Release(val version: String, val date: String, val notes: List<String>)
  */
 val Releases = listOf(
     Release(
+        version = "1.3.0",
+        date = "10 December 2026",
+        notes = listOf(
+            "Sound, from Now playing: a ten-band equalizer on every phone, more presets, and tuning for the headphones you use.",
+            "Effects: 8D audio, reverb, bass boost, wider stereo, speed, karaoke and night mode, with quick mixes such as Slowed + reverb.",
+            "Look, from Now playing: visuals that move with the music above the title, with the bar layout.",
+            "Put your own picture behind a song or a whole album, in either layout.",
+            "Fixed: the update message did not always show when a new version was out.",
+        ),
+    ),
+    Release(
         version = "1.2.1",
         date = "30 November 2026",
         notes = listOf(

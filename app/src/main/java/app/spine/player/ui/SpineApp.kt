@@ -5,6 +5,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.SystemClock
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
+import android.widget.Toast
+import kotlinx.coroutines.launch
 import app.spine.player.playback.SleepState
 import app.spine.player.playback.SleepTimer
 import kotlinx.coroutines.delay
@@ -47,6 +50,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.core.content.edit
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.spine.player.data.Album
 import app.spine.player.data.Artist
@@ -233,6 +238,17 @@ fun SpineApp(viewModel: LibraryViewModel) {
     }
     val theme by uiSettings.theme.collectAsStateWithLifecycle()
     val playerLayout by uiSettings.playerLayout.collectAsStateWithLifecycle()
+    val visual by uiSettings.visual.collectAsStateWithLifecycle()
+    // The user's own picture behind the song playing, or behind its whole album.
+    val backdrops = remember { Backdrops.get(context) }
+    val backdropChanges by backdrops.changes.collectAsStateWithLifecycle()
+    val playingAlbumId = nowPlaying.songId?.let { library.songsById[it]?.albumId }
+    val backdrop = remember(nowPlaying.songId, playingAlbumId, backdropChanges) {
+        backdrops.find(nowPlaying.songId, playingAlbumId)
+    }
+    val backdropImage by rememberBackdropImage(backdrop?.file)
+    var lookOpen by remember { mutableStateOf(false) }
+    val lookScope = rememberCoroutineScope()
     // Which of Settings' pages is open, null for its boxes. Kept here so it is still open
     // after a trip into the equalizer or a colour sheet.
     var settingsPage by rememberSaveable {
@@ -299,8 +315,9 @@ fun SpineApp(viewModel: LibraryViewModel) {
             viewModel.scan()
         }
     }
-    // A newer version of the app: looked for quietly as the app opens, and put in front of
-    // the user once unless they have said "Later" to that version.
+    // A newer version of the app: looked for quietly each time the app comes to the front
+    // (a music player is seldom closed, so "as it opens" could mean days apart), and put in
+    // front of the user on each visit unless they have said "Later" to that version.
     val updateState by Updater.state.collectAsStateWithLifecycle()
     var showUpdate by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -311,8 +328,18 @@ fun SpineApp(viewModel: LibraryViewModel) {
                 Updater.preview(UpdateState.Downloading(DemoUpdate, 0.42f))
                 showUpdate = true
             }
-            else -> if (!DemoMode.enabled) Updater.check(context, quiet = true)
         }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        if (DemoMode.enabled) return@LifecycleEventEffect
+        // Put away with Back or a tap outside (not "Later"): it comes back on the next visit.
+        val waiting = when (val state = updateState) {
+            is UpdateState.Available -> state.offer.version
+            is UpdateState.Ready -> state.offer.version
+            else -> null
+        }
+        if (waiting != null && !Updater.saidLater(context, waiting)) showUpdate = true
+        Updater.check(context, quiet = true)
     }
     LaunchedEffect(updateState) {
         val version = when (val state = updateState) {
@@ -992,8 +1019,9 @@ fun SpineApp(viewModel: LibraryViewModel) {
                                 )
                             }
                             if (showEqualizer) {
-                                add(NowPlayingLink("Equalizer") { open(Screen.Equalizer(backLabel = "Playing"), null) })
+                                add(NowPlayingLink("Sound") { open(Screen.Equalizer(backLabel = "Playing"), null) })
                             }
+                            add(NowPlayingLink("Look") { lookOpen = true })
                             if (showSleep) {
                                 add(NowPlayingLink("Sleep", detail = sleepLabel, onClick = showSleepMenu))
                             }
@@ -1012,6 +1040,9 @@ fun SpineApp(viewModel: LibraryViewModel) {
                         onCycleRepeat = viewModel::cycleRepeat,
                         isFavourite = nowPlaying.songId in favouriteIds,
                         onToggleFavourite = { nowPlaying.songId?.let(viewModel::toggleFavourite) },
+                        visual = visual,
+                        backdrop = backdropImage,
+                        dim = backdrop?.dim ?: 0f,
                     )
 
                     Screen.Queue -> QueueScreen(
@@ -1281,15 +1312,19 @@ fun SpineApp(viewModel: LibraryViewModel) {
 
                     is Screen.Equalizer -> {
                         val eq by viewModel.audio.eq.collectAsStateWithLifecycle()
-                        val bands by viewModel.audio.bands.collectAsStateWithLifecycle()
-                        val unavailable by viewModel.audio.eqUnavailable.collectAsStateWithLifecycle()
-                        EqualizerScreen(
+                        val effects by viewModel.audio.effects.collectAsStateWithLifecycle()
+                        val headphones by viewModel.audio.headphones.collectAsStateWithLifecycle()
+                        val rememberTuning by viewModel.audio.rememberTuning.collectAsStateWithLifecycle()
+                        SoundScreen(
                             eq = eq,
-                            bands = bands,
-                            unavailable = unavailable,
+                            effects = effects,
+                            headphones = headphones,
+                            rememberTuning = rememberTuning,
                             backLabel = screen.backLabel,
                             onBack = back,
-                            onChange = viewModel.audio::setEq,
+                            onEq = viewModel.audio::setEq,
+                            onEffects = viewModel.audio::setEffects,
+                            onRememberTuning = viewModel.audio::setRememberTuning,
                         )
                     }
 
@@ -1369,6 +1404,34 @@ fun SpineApp(viewModel: LibraryViewModel) {
             visible = newPlaylist,
             onDismiss = { newPlaylist = false },
             onChoose = { name, from -> open(Screen.PickForPlaylist(name, from), null) },
+        )
+        // Leaving Now playing closes the sheet, so it is not waiting there on the way back.
+        val onNowPlaying = backStack.last().screen == Screen.NowPlaying
+        LaunchedEffect(onNowPlaying) { if (!onNowPlaying) lookOpen = false }
+        LookSheet(
+            open = lookOpen && onNowPlaying,
+            layout = playerLayout,
+            visual = visual,
+            onVisual = uiSettings::setVisual,
+            canHavePicture = nowPlaying.songId != null && nowPlaying.videoUri == null,
+            hasAlbum = playingAlbumId != null,
+            backdrop = backdrop,
+            onChoose = { uri ->
+                val songId = nowPlaying.songId
+                val albumId = playingAlbumId
+                val forAlbum = backdrop?.forAlbum ?: false
+                if (songId != null) {
+                    lookScope.launch {
+                        if (!backdrops.choose(context, uri, songId, albumId, forAlbum)) {
+                            Toast.makeText(context, "That picture could not be opened", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            },
+            onRemove = { nowPlaying.songId?.let { backdrops.remove(it, playingAlbumId) } },
+            onForAlbum = { forAlbum -> nowPlaying.songId?.let { backdrops.setForAlbum(it, playingAlbumId, forAlbum) } },
+            onDim = { dim -> nowPlaying.songId?.let { backdrops.setDim(it, playingAlbumId, dim) } },
+            onDismiss = { lookOpen = false },
         )
         UpdatePopup(
             visible = showUpdate,

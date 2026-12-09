@@ -297,7 +297,7 @@ fun SettingsScreen(
 
             SettingsPage.Playback -> {
                 SettingRow(
-                    label = "Equalizer",
+                    label = "Sound",
                     value = if (eq.enabled) eq.preset.label else "Off",
                     onClick = onOpenEqualizer,
                 )
