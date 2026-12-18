@@ -65,6 +65,7 @@ class AudioShaper(
     /** The speed effect, with the pitch moving with it as on a record. */
     private fun applySpeed() {
         val speed = settings.effects.value.playbackSpeed
+        SoundLevels.speed = speed
         if (player.playbackParameters.speed != speed || player.playbackParameters.pitch != speed) {
             player.playbackParameters = PlaybackParameters(speed, speed)
         }

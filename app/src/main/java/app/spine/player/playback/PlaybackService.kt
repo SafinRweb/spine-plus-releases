@@ -18,6 +18,8 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.ForwardingAudioSink
+import java.nio.ByteBuffer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import app.spine.player.MainActivity
@@ -64,9 +66,37 @@ class PlaybackService : MediaSessionService() {
         // The app's own equalizer and effects sit in the player's audio path.
         val renderers = object : DefaultRenderersFactory(this) {
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink =
-                DefaultAudioSink.Builder(context)
-                    .setAudioProcessors(arrayOf(sound))
-                    .build()
+                // Wrapped so the visuals know exactly which moment of the song each block of
+                // sound is, and which moment the speaker is playing now.
+                object : ForwardingAudioSink(
+                    DefaultAudioSink.Builder(context)
+                        .setAudioProcessors(arrayOf(sound))
+                        .build(),
+                ) {
+                    override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
+                        SoundLevels.inputAtUs = presentationTimeUs
+                        return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
+                    }
+
+                    private var playing = false
+
+                    override fun play() {
+                        playing = true
+                        super.play()
+                    }
+
+                    override fun pause() {
+                        playing = false
+                        super.pause()
+                    }
+
+                    override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
+                        val position = super.getCurrentPositionUs(sourceEnded)
+                        // Only while sound comes out: paused, the visuals settle.
+                        if (position != AudioSink.CURRENT_POSITION_NOT_SET && playing) SoundLevels.heardAt(position)
+                        return position
+                    }
+                }
         }
         val player = ExoPlayer.Builder(this, renderers)
             // Usage and content type let the system handle audio focus: pause for calls,
@@ -98,8 +128,6 @@ class PlaybackService : MediaSessionService() {
                     it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
                 }
                 audioSettings.headphonesChanged(device?.productName?.toString()?.trim()?.takeIf { it.isNotEmpty() })
-                // Bluetooth hears the sound later than the phone's own speaker, so the visuals wait longer.
-                SoundLevels.leadNanos = if (device != null) 480_000_000L else 300_000_000L
             }
         }.also { audioManager.registerAudioDeviceCallback(it, handler) }
 

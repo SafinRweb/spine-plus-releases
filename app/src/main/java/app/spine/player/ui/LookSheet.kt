@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -73,6 +74,8 @@ fun LookSheet(
     layout: PlayerLayout,
     visual: Visual,
     onVisual: (Visual) -> Unit,
+    glow: ScreenGlow,
+    onGlow: (ScreenGlow) -> Unit,
     /** False for something not from the library, such as a downloaded video: no picture then. */
     canHavePicture: Boolean,
     hasAlbum: Boolean,
@@ -133,37 +136,9 @@ fun LookSheet(
                         fontSize = 13.sp,
                         lineHeight = 17.sp,
                     )
-                    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Visual.entries.chunked(4).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                row.forEach { each ->
-                                    val chosen = each == visual
-                                    Column(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .defaultMinSize(minHeight = 72.dp)
-                                            .background(if (chosen) Play else Color(0xFF2A2A2F))
-                                            .selectable(selected = chosen, role = Role.RadioButton) {
-                                                feel.tap()
-                                                onVisual(each)
-                                            }
-                                            .padding(7.dp),
-                                        verticalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        Canvas(Modifier.size(28.dp)) { visualIcon(each, chosen) }
-                                        Spacer(Modifier.height(8.dp))
-                                        Text(
-                                            text = each.label,
-                                            color = Color.White,
-                                            fontSize = 14.sp,
-                                            fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Medium,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                }
-                                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
-                            }
-                        }
+                    ChoiceTiles(Visual.entries, visual, { it.label }, { each, chosen -> visualIcon(each, chosen) }) {
+                        feel.tap()
+                        onVisual(it)
                     }
                 } else {
                     Text(
@@ -172,6 +147,18 @@ fun LookSheet(
                         fontSize = 14.sp,
                         lineHeight = 19.sp,
                     )
+                }
+
+                SheetLabel("SCREEN GLOW", Modifier.padding(top = 6.dp))
+                Text(
+                    text = "Round the screen, in either layout, with or without a visual.",
+                    color = InkMuted,
+                    fontSize = 13.sp,
+                    lineHeight = 17.sp,
+                )
+                ChoiceTiles(ScreenGlow.entries, glow, { it.label }, { each, chosen -> glowIcon(each, chosen) }) {
+                    feel.tap()
+                    onGlow(it)
                 }
 
                 SheetLabel("BACKGROUND", Modifier.padding(top = 6.dp))
@@ -258,6 +245,86 @@ private fun SheetButton(text: String, filled: Boolean, modifier: Modifier = Modi
     }
 }
 
+/** Choices as tiles, four to a row, each a small drawing over its name. */
+@Composable
+private fun <T> ChoiceTiles(
+    choices: List<T>,
+    chosen: T,
+    label: (T) -> String,
+    icon: DrawScope.(T, Boolean) -> Unit,
+    onChoose: (T) -> Unit,
+) {
+    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        choices.chunked(4).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { each ->
+                    val on = each == chosen
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 72.dp)
+                            .background(if (on) Play else Color(0xFF2A2A2F))
+                            .selectable(selected = on, role = Role.RadioButton) { onChoose(each) }
+                            .padding(7.dp),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Canvas(Modifier.size(28.dp)) { icon(each, on) }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = label(each),
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** A small drawing of each screen glow for its tile. */
+private fun DrawScope.glowIcon(glow: ScreenGlow, chosen: Boolean) {
+    val u = size.width / 40f
+    fun p(x: Float, y: Float) = Offset(x * u, y * u)
+    val frame = if (chosen) Color.White.copy(alpha = 0.5f) else InkLine
+    when (glow) {
+        ScreenGlow.Off -> drawRect(InkMuted, p(6f, 6f), Size(28 * u, 28 * u), style = Stroke(2 * u))
+        ScreenGlow.Bottom -> {
+            drawRect(frame, p(4f, 4f), Size(32 * u, 32 * u), style = Stroke(2 * u))
+            drawPath(
+                Path().apply {
+                    moveTo(4 * u, 36 * u); lineTo(4 * u, 28 * u)
+                    cubicTo(12 * u, 22 * u, 20 * u, 30 * u, 28 * u, 24 * u)
+                    cubicTo(32 * u, 21 * u, 34 * u, 23 * u, 36 * u, 22 * u)
+                    lineTo(36 * u, 36 * u); close()
+                },
+                if (chosen) Color.White else Play,
+            )
+        }
+        ScreenGlow.Corners -> {
+            drawRect(frame, p(4f, 4f), Size(32 * u, 32 * u), style = Stroke(2 * u))
+            drawCircle(Color(0xFF2B4BFF), 10 * u, p(4f, 36f))
+            drawCircle(Color(0xFFFF4FA3), 10 * u, p(36f, 36f))
+            drawCircle(Color(0xFF2EE6C5), 7 * u, p(4f, 4f))
+            drawCircle(Color(0xFF2EE6C5), 7 * u, p(36f, 4f))
+        }
+        ScreenGlow.Shockwave -> {
+            val orange = Color(0xFFFF7A3D)
+            drawCircle(orange, 5 * u, p(20f, 20f), style = Stroke(3 * u))
+            drawCircle(orange.copy(alpha = 0.6f), 11 * u, p(20f, 20f), style = Stroke(2 * u))
+            drawCircle(Color.White.copy(alpha = 0.4f), 17 * u, p(20f, 20f), style = Stroke(1.5f * u))
+        }
+        ScreenGlow.Wash -> drawRect(
+            Brush.linearGradient(listOf(Color(0xFF7B3DFF), Color(0xFFFF4FA3), Color(0xFFFF7A3D)), p(4f, 4f), p(36f, 36f)),
+            p(4f, 4f),
+            Size(32 * u, 32 * u),
+        )
+    }
+}
+
 /** A small drawing of each visual for its tile. */
 private fun DrawScope.visualIcon(visual: Visual, chosen: Boolean) {
     val u = size.width / 40f
@@ -266,69 +333,26 @@ private fun DrawScope.visualIcon(visual: Visual, chosen: Boolean) {
     fun p(x: Float, y: Float) = Offset(x * u, y * u)
     when (visual) {
         Visual.Off -> drawRect(InkMuted, p(6f, 6f), Size(28 * u, 28 * u), style = Stroke(2 * u))
-        Visual.Ridges -> {
-            for ((index, base) in listOf(14f, 23f, 32f).withIndex()) {
-                val path = Path().apply {
-                    moveTo(2 * u, base * u)
-                    lineTo(12 * u, base * u)
-                    lineTo(16 * u, (base - 8) * u)
-                    lineTo(20 * u, base * u)
-                    lineTo(38 * u, base * u)
-                }
-                drawPath(path, if (index == 2) blue else white, style = Stroke(2 * u))
+        Visual.Pads -> {
+            val lit = listOf(Color.White, lerp(Play, Color.White, 0.45f), Play)
+            for (row in 0 until 3) for (col in 0 until 3) {
+                val on = col == row
+                drawRect(if (on) (if (chosen) Color.White else lit[row]) else InkLine, p(3f + col * 12f, 3f + row * 12f), Size(10 * u, 10 * u))
             }
         }
-        Visual.Sand -> {
-            drawRect(Color(0xFF18181C), p(3f, 3f), Size(34 * u, 34 * u))
-            for (k in 0..16) {
-                val t = k / 16f
-                drawRect(white, p(3f + 34 * t, 20f + 10 * sin(t * 2 * PI.toFloat())), Size(1.6f * u, 1.6f * u))
-                drawRect(white, p(20f + 10 * sin(t * 2 * PI.toFloat()), 3f + 34 * t), Size(1.6f * u, 1.6f * u))
+        Visual.Heartbeat -> {
+            val path = Path().apply {
+                moveTo(2 * u, 22 * u)
+                lineTo(12 * u, 22 * u); lineTo(15 * u, 18 * u); lineTo(18 * u, 22 * u)
+                lineTo(22 * u, 22 * u); lineTo(25 * u, 28 * u); lineTo(29 * u, 6 * u)
+                lineTo(33 * u, 32 * u); lineTo(36 * u, 22 * u)
             }
+            drawPath(path, blue, style = Stroke(2.5f * u))
+            drawCircle(white, 3 * u, p(36f, 22f))
         }
-        Visual.Ribbon -> {
-            val top = Path().apply {
-                moveTo(2 * u, 12 * u)
-                cubicTo(12 * u, 12 * u, 14 * u, 28 * u, 20 * u, 28 * u)
-                cubicTo(26 * u, 28 * u, 28 * u, 12 * u, 38 * u, 12 * u)
-                lineTo(38 * u, 20 * u)
-                cubicTo(28 * u, 20 * u, 26 * u, 36 * u, 20 * u, 36 * u)
-                cubicTo(14 * u, 36 * u, 12 * u, 20 * u, 2 * u, 20 * u)
-                close()
-            }
-            drawPath(top, blue)
-        }
-        Visual.Mirror -> {
-            drawCircle(InkLine, 17 * u, p(20f, 20f), style = Stroke(2 * u))
-            for (k in 0 until 6) {
-                val a = k * PI.toFloat() / 3
-                val tip = p(20f + 15 * cos(a), 20f + 15 * sin(a))
-                val side = p(20f + 9 * cos(a + 0.5f), 20f + 9 * sin(a + 0.5f))
-                val path = Path().apply {
-                    moveTo(20 * u, 20 * u)
-                    lineTo(tip.x, tip.y)
-                    lineTo(side.x, side.y)
-                    close()
-                }
-                drawPath(path, if (k % 2 == 0) blue else white)
-            }
-        }
-        Visual.Flow -> {
-            for (k in 0 until 12) {
-                val a = k * PI.toFloat() / 6
-                val r = if (k % 2 == 0) 8f else 15f
-                val centre = p(20f + r * cos(a), 20f + r * sin(a))
-                val along = Offset(-sin(a), cos(a)) * (3 * u)
-                drawLine(if (r < 10) blue else white, centre - along, centre + along, 2 * u, StrokeCap.Round)
-            }
-        }
-        Visual.Smoke -> {
-            for ((index, x) in listOf(14f, 26f).withIndex()) {
-                for (k in 0..4) {
-                    val c = p(x + 4 * sin(k * 1.3f + index), 34f - k * 7f)
-                    drawCircle(lerp(blue, white, index.toFloat()).copy(alpha = 0.45f), (4f + k) * u, c)
-                }
-            }
+        Visual.Lights -> {
+            drawPath(Path().apply { moveTo(8 * u, 38 * u); lineTo(2 * u, 4 * u); lineTo(14 * u, 4 * u); close() }, blue.copy(alpha = 0.9f))
+            drawPath(Path().apply { moveTo(28 * u, 38 * u); lineTo(22 * u, 6 * u); lineTo(36 * u, 6 * u); close() }, white.copy(alpha = 0.8f))
         }
     }
 }

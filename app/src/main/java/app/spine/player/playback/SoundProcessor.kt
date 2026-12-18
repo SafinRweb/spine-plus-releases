@@ -73,6 +73,7 @@ class SoundProcessor : BaseAudioProcessor() {
     private var limiterGain = 1f
     private var limiterRelease = 0f
     private val meter = LevelMeter()
+    private var blockStartUs = SoundLevels.UNKNOWN
 
     override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT || inputAudioFormat.channelCount !in 1..2) {
@@ -88,6 +89,7 @@ class SoundProcessor : BaseAudioProcessor() {
         val frames = inputBuffer.remaining() / (2 * channels)
         if (frames == 0) return
         val output = replaceOutputBuffer(frames * 4)
+        blockStartUs = SoundLevels.inputAtUs
         val now = shape
         if (now !== built || rate != builtRate) build(now)
 
@@ -186,6 +188,7 @@ class SoundProcessor : BaseAudioProcessor() {
     /** Hands the sound as it leaves to the meter for the visuals, when one is showing. */
     private fun measure(output: ByteBuffer) {
         if (!SoundLevels.wanted) return
+        meter.startBlock(blockStartUs)
         var at = output.position()
         val end = output.limit()
         while (at + 3 < end) {

@@ -239,6 +239,7 @@ fun SpineApp(viewModel: LibraryViewModel) {
     val theme by uiSettings.theme.collectAsStateWithLifecycle()
     val playerLayout by uiSettings.playerLayout.collectAsStateWithLifecycle()
     val visual by uiSettings.visual.collectAsStateWithLifecycle()
+    val glow by uiSettings.glow.collectAsStateWithLifecycle()
     // The user's own picture behind the song playing, or behind its whole album.
     val backdrops = remember { Backdrops.get(context) }
     val backdropChanges by backdrops.changes.collectAsStateWithLifecycle()
@@ -1041,6 +1042,7 @@ fun SpineApp(viewModel: LibraryViewModel) {
                         isFavourite = nowPlaying.songId in favouriteIds,
                         onToggleFavourite = { nowPlaying.songId?.let(viewModel::toggleFavourite) },
                         visual = visual,
+                        glow = glow,
                         backdrop = backdropImage,
                         dim = backdrop?.dim ?: 0f,
                     )
@@ -1413,6 +1415,8 @@ fun SpineApp(viewModel: LibraryViewModel) {
             layout = playerLayout,
             visual = visual,
             onVisual = uiSettings::setVisual,
+            glow = glow,
+            onGlow = uiSettings::setGlow,
             canHavePicture = nowPlaying.songId != null && nowPlaying.videoUri == null,
             hasAlbum = playingAlbumId != null,
             backdrop = backdrop,

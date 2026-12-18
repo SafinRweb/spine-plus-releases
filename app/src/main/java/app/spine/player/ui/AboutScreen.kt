@@ -52,6 +52,16 @@ class Release(val version: String, val date: String, val notes: List<String>)
  */
 val Releases = listOf(
     Release(
+        version = "1.4.0",
+        date = "18 December 2026",
+        notes = listOf(
+            "New visuals that move with the drums: Pads, Heartbeat and Lights.",
+            "Screen glow, from Look: Bottom, Corners, Shockwave or Wash round the screen with the song, in either layout.",
+            "Visuals now keep time with what you hear.",
+            "The Settings switch for the Sound link on Now playing is now called Sound, to match.",
+        ),
+    ),
+    Release(
         version = "1.3.0",
         date = "10 December 2026",
         notes = listOf(

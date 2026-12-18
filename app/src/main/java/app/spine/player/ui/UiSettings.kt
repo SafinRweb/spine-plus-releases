@@ -144,6 +144,18 @@ class UiSettings private constructor(context: Context) {
         if (!DemoMode.enabled) prefs.edit { putString(KEY_VISUAL, visual.name) }
     }
 
+    private val _glow = MutableStateFlow(
+        ScreenGlow.entries.firstOrNull { it.name == prefs.getString(KEY_GLOW, null) } ?: ScreenGlow.Off,
+    )
+
+    /** The glow round Now playing that moves with the song, in either layout. */
+    val glow: StateFlow<ScreenGlow> = _glow.asStateFlow()
+
+    fun setGlow(glow: ScreenGlow) {
+        _glow.value = glow
+        if (!DemoMode.enabled) prefs.edit { putString(KEY_GLOW, glow.name) }
+    }
+
     private val _videoKeepsPlaying = MutableStateFlow(prefs.getBoolean(KEY_VIDEO_KEEPS_PLAYING, true))
 
     /** Whether a video's sound carries on, like a song, when its screen is left. */
@@ -216,6 +228,7 @@ class UiSettings private constructor(context: Context) {
         private const val KEY_THEME = "theme"
         private const val KEY_PLAYER_LAYOUT = "player_layout"
         private const val KEY_VISUAL = "visual"
+        private const val KEY_GLOW = "screen_glow"
         private const val KEY_VIDEO_KEEPS_PLAYING = "video_keeps_playing"
         private const val KEY_NAME = "name"
         private const val KEY_NAME_ASKED = "name_asked"

@@ -163,7 +163,7 @@ fun SettingsScreen(
                 NameBox(name = name, onClick = onChangeName)
                 val shown = listOfNotNull(
                     "Lyrics".takeIf { showLyrics },
-                    "Equalizer".takeIf { showEqualizer },
+                    "Sound".takeIf { showEqualizer },
                     "Sleep timer".takeIf { showSleep },
                 )
                 Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -268,14 +268,14 @@ fun SettingsScreen(
                     },
                 )
                 SettingRow(
-                    label = "Equalizer on Now playing",
-                    caption = "Switch off for a cleaner screen. It stays here in Settings.",
+                    label = "Sound on Now playing",
+                    caption = "The equalizer and effects. Switch off for a cleaner screen; Sound stays here in Settings, under Playback.",
                     onClick = flip(showEqualizer, onShowEqualizerChange),
                     trailing = {
                         SpineSwitch(
                             checked = showEqualizer,
                             onCheckedChange = onShowEqualizerChange,
-                            label = "Show Equalizer on Now playing",
+                            label = "Show Sound on Now playing",
                             onInk = false,
                         )
                     },

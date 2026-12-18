@@ -62,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -149,9 +150,13 @@ fun NowPlayingScreen(
     /** The user's own picture behind the song, and how far it is darkened, 0 to 1. */
     backdrop: ImageBitmap? = null,
     dim: Float = 0f,
+    /** A glow round the screen that moves with the song, in either layout. */
+    glow: ScreenGlow = ScreenGlow.Off,
 ) {
+    val glowState = rememberScreenGlow(glow)
     if (layout == PlayerLayout.Bar) {
         NowPlayingWithBar(
+            glowState = glowState,
             visual = visual,
             backdrop = backdrop,
             dim = dim,
@@ -224,6 +229,7 @@ fun NowPlayingScreen(
                 drawRect(Ink)
                 // The user's picture shows through the blue a little as well.
                 backdrop?.let { drawBackdrop(it, dim) }
+                glowState?.run { under(Play) }
                 val filled = size.height * fraction
                 drawRect(
                     Play,
@@ -231,6 +237,10 @@ fun NowPlayingScreen(
                     Size(size.width, filled),
                     alpha = if (backdrop != null) 0.85f else 1f,
                 )
+            }
+            .drawWithContent {
+                drawContent()
+                glowState?.run { over(Play) }
             }
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
@@ -533,6 +543,7 @@ private val BarHeight = 56.dp
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NowPlayingWithBar(
+    glowState: ScreenGlowState?,
     visual: Visual,
     backdrop: ImageBitmap?,
     dim: Float,
@@ -594,6 +605,11 @@ private fun NowPlayingWithBar(
             .drawBehind {
                 drawRect(Ink)
                 backdrop?.let { drawBackdrop(it, dim) }
+                glowState?.run { under(Play) }
+            }
+            .drawWithContent {
+                drawContent()
+                glowState?.run { over(Play) }
             }
             .safeDrawingPadding()
             .padding(top = 20.dp, bottom = 24.dp),
