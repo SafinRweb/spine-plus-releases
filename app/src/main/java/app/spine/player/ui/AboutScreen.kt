@@ -52,6 +52,16 @@ class Release(val version: String, val date: String, val notes: List<String>)
  */
 val Releases = listOf(
     Release(
+        version = "1.5.0",
+        date = "19 December 2026",
+        notes = listOf(
+            "New visuals in your Play colour: Aura, Ring and Edge, in time with the music.",
+            "On screen, from Look: the Edge bars round the screen while you use other apps.",
+            "Lock the phone during a song and Now playing stays on the lock screen, with your visual and the controls.",
+            "Pads, Heartbeat, Lights and the screen glows are gone.",
+        ),
+    ),
+    Release(
         version = "1.4.0",
         date = "18 December 2026",
         notes = listOf(

@@ -1,5 +1,14 @@
 package app.spine.player.ui
 
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import app.spine.player.onscreen.canShowOnScreen
+import app.spine.player.ui.components.SpineSwitch
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -65,17 +74,16 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * The Look sheet, opened from Now playing: a visual that moves with the music (with the
- * bar layout), and the user's own picture behind the song or its album (with either).
+ * The Look sheet, opened from Now playing: a visual that moves with the music, in the
+ * Play colour, and the user's own picture behind the song or its album.
  */
 @Composable
 fun LookSheet(
     open: Boolean,
-    layout: PlayerLayout,
     visual: Visual,
     onVisual: (Visual) -> Unit,
-    glow: ScreenGlow,
-    onGlow: (ScreenGlow) -> Unit,
+    onScreen: Boolean,
+    onOnScreen: (Boolean) -> Unit,
     /** False for something not from the library, such as a downloaded video: no picture then. */
     canHavePicture: Boolean,
     hasAlbum: Boolean,
@@ -89,6 +97,18 @@ fun LookSheet(
     val dismiss by rememberUpdatedState(onDismiss)
     BackHandler(enabled = open, onBack = onDismiss)
     val feel = rememberFeel()
+    val context = LocalContext.current
+    // Checked again on coming back from Android's settings, where it is allowed.
+    var allowed by remember { mutableStateOf(canShowOnScreen(context)) }
+    LifecycleResumeEffect(Unit) {
+        allowed = canShowOnScreen(context)
+        onPauseOrDispose { }
+    }
+    val askToAllow = {
+        context.startActivity(
+            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.packageName)),
+        )
+    }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) onChoose(uri)
     }
@@ -128,37 +148,47 @@ fun LookSheet(
                 )
 
                 SheetLabel("VISUALS")
-                if (layout == PlayerLayout.Bar) {
-                    Text(
-                        text = "Above the title, moving with the music.",
-                        modifier = Modifier.padding(top = 0.dp),
-                        color = InkMuted,
-                        fontSize = 13.sp,
-                        lineHeight = 17.sp,
-                    )
-                    ChoiceTiles(Visual.entries, visual, { it.label }, { each, chosen -> visualIcon(each, chosen) }) {
-                        feel.tap()
-                        onVisual(it)
-                    }
-                } else {
-                    Text(
-                        text = "Visuals show above the title in the layout with a bar across the screen. You can switch to it in Settings, under Now playing.",
-                        color = InkMuted,
-                        fontSize = 14.sp,
-                        lineHeight = 19.sp,
-                    )
-                }
-
-                SheetLabel("SCREEN GLOW", Modifier.padding(top = 6.dp))
                 Text(
-                    text = "Round the screen, in either layout, with or without a visual.",
+                    text = "In your Play colour. Aura and Edge in either layout; Ring with the bar across the screen.",
                     color = InkMuted,
                     fontSize = 13.sp,
                     lineHeight = 17.sp,
                 )
-                ChoiceTiles(ScreenGlow.entries, glow, { it.label }, { each, chosen -> glowIcon(each, chosen) }) {
+                ChoiceTiles(Visual.entries, visual, { it.label }, { each, chosen -> visualIcon(each, chosen) }) {
                     feel.tap()
-                    onGlow(it)
+                    onVisual(it)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            if (onScreen && !allowed) askToAllow() else onOnScreen(!onScreen)
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(text = "On screen", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            text = if (onScreen && !allowed) {
+                                "Tap to let Spine+ show over other apps in Android's settings, then come back."
+                            } else {
+                                "Edge round the screen while you use other apps, and your visual on the lock screen while a song plays."
+                            },
+                            color = if (onScreen && !allowed) Color.White else InkMuted,
+                            fontSize = 13.sp,
+                            lineHeight = 17.sp,
+                        )
+                    }
+                    SpineSwitch(
+                        checked = onScreen,
+                        onCheckedChange = { on ->
+                            onOnScreen(on)
+                            if (on && !allowed) askToAllow()
+                        },
+                        label = "On screen",
+                        onInk = true,
+                    )
                 }
 
                 SheetLabel("BACKGROUND", Modifier.padding(top = 6.dp))
@@ -285,74 +315,41 @@ private fun <T> ChoiceTiles(
     }
 }
 
-/** A small drawing of each screen glow for its tile. */
-private fun DrawScope.glowIcon(glow: ScreenGlow, chosen: Boolean) {
-    val u = size.width / 40f
-    fun p(x: Float, y: Float) = Offset(x * u, y * u)
-    val frame = if (chosen) Color.White.copy(alpha = 0.5f) else InkLine
-    when (glow) {
-        ScreenGlow.Off -> drawRect(InkMuted, p(6f, 6f), Size(28 * u, 28 * u), style = Stroke(2 * u))
-        ScreenGlow.Bottom -> {
-            drawRect(frame, p(4f, 4f), Size(32 * u, 32 * u), style = Stroke(2 * u))
-            drawPath(
-                Path().apply {
-                    moveTo(4 * u, 36 * u); lineTo(4 * u, 28 * u)
-                    cubicTo(12 * u, 22 * u, 20 * u, 30 * u, 28 * u, 24 * u)
-                    cubicTo(32 * u, 21 * u, 34 * u, 23 * u, 36 * u, 22 * u)
-                    lineTo(36 * u, 36 * u); close()
-                },
-                if (chosen) Color.White else Play,
-            )
-        }
-        ScreenGlow.Corners -> {
-            drawRect(frame, p(4f, 4f), Size(32 * u, 32 * u), style = Stroke(2 * u))
-            drawCircle(Color(0xFF2B4BFF), 10 * u, p(4f, 36f))
-            drawCircle(Color(0xFFFF4FA3), 10 * u, p(36f, 36f))
-            drawCircle(Color(0xFF2EE6C5), 7 * u, p(4f, 4f))
-            drawCircle(Color(0xFF2EE6C5), 7 * u, p(36f, 4f))
-        }
-        ScreenGlow.Shockwave -> {
-            val orange = Color(0xFFFF7A3D)
-            drawCircle(orange, 5 * u, p(20f, 20f), style = Stroke(3 * u))
-            drawCircle(orange.copy(alpha = 0.6f), 11 * u, p(20f, 20f), style = Stroke(2 * u))
-            drawCircle(Color.White.copy(alpha = 0.4f), 17 * u, p(20f, 20f), style = Stroke(1.5f * u))
-        }
-        ScreenGlow.Wash -> drawRect(
-            Brush.linearGradient(listOf(Color(0xFF7B3DFF), Color(0xFFFF4FA3), Color(0xFFFF7A3D)), p(4f, 4f), p(36f, 36f)),
-            p(4f, 4f),
-            Size(32 * u, 32 * u),
-        )
-    }
-}
-
-/** A small drawing of each visual for its tile. */
+/** A small drawing of each visual for its tile, in the visuals' own colours. */
 private fun DrawScope.visualIcon(visual: Visual, chosen: Boolean) {
     val u = size.width / 40f
-    val blue = if (chosen) Color.White else Play
-    val white = if (chosen) Color.White.copy(alpha = 0.6f) else Color.White
     fun p(x: Float, y: Float) = Offset(x * u, y * u)
+    // On the chosen tile, which is Play coloured, the deepest of them would not show.
+    val sample = visualColours(if (chosen) lerp(Play, Color.White, 0.3f) else Play)
+    val (deep, light, pale) = sample
     when (visual) {
         Visual.Off -> drawRect(InkMuted, p(6f, 6f), Size(28 * u, 28 * u), style = Stroke(2 * u))
-        Visual.Pads -> {
-            val lit = listOf(Color.White, lerp(Play, Color.White, 0.45f), Play)
-            for (row in 0 until 3) for (col in 0 until 3) {
-                val on = col == row
-                drawRect(if (on) (if (chosen) Color.White else lit[row]) else InkLine, p(3f + col * 12f, 3f + row * 12f), Size(10 * u, 10 * u))
+        Visual.Aura -> {
+            listOf(p(14f, 14f) to deep, p(26f, 20f) to light, p(16f, 28f) to pale).forEach { (centre, colour) ->
+                drawCircle(Brush.radialGradient(listOf(colour, colour.copy(alpha = 0f)), centre, 13 * u), 13 * u, centre)
             }
         }
-        Visual.Heartbeat -> {
-            val path = Path().apply {
-                moveTo(2 * u, 22 * u)
-                lineTo(12 * u, 22 * u); lineTo(15 * u, 18 * u); lineTo(18 * u, 22 * u)
-                lineTo(22 * u, 22 * u); lineTo(25 * u, 28 * u); lineTo(29 * u, 6 * u)
-                lineTo(33 * u, 32 * u); lineTo(36 * u, 22 * u)
+        Visual.Ring -> {
+            for (i in 0 until 16) {
+                val angle = i * PI.toFloat() / 8
+                val outer = if (i % 2 == 0) 18f else 15f
+                drawLine(
+                    sample[i % 3],
+                    p(20f + 11f * sin(angle), 20f + 11f * cos(angle)),
+                    p(20f + outer * sin(angle), 20f + outer * cos(angle)),
+                    2.2f * u,
+                )
             }
-            drawPath(path, blue, style = Stroke(2.5f * u))
-            drawCircle(white, 3 * u, p(36f, 22f))
+            drawCircle(if (chosen) Color.White else light, 8 * u, p(20f, 20f))
         }
-        Visual.Lights -> {
-            drawPath(Path().apply { moveTo(8 * u, 38 * u); lineTo(2 * u, 4 * u); lineTo(14 * u, 4 * u); close() }, blue.copy(alpha = 0.9f))
-            drawPath(Path().apply { moveTo(28 * u, 38 * u); lineTo(22 * u, 6 * u); lineTo(36 * u, 6 * u); close() }, white.copy(alpha = 0.8f))
+        Visual.Edge -> {
+            drawRect(if (chosen) Color.White.copy(alpha = 0.5f) else InkLine, p(4f, 4f), Size(32 * u, 32 * u), style = Stroke(2 * u))
+            listOf(8f to 26f, 13f to 30f, 18f to 24f, 23f to 31f, 28f to 27f, 33f to 32f).forEachIndexed { i, (x, top) ->
+                drawLine(sample[i % 3], p(x, 36f), p(x, top), 3 * u)
+            }
+            listOf(10f to 31f, 16f to 29f, 22f to 32f, 28f to 30f).forEachIndexed { i, (y, end) ->
+                drawLine(sample[(i + 1) % 3], p(36f, y), p(end, y), 3 * u)
+            }
         }
     }
 }

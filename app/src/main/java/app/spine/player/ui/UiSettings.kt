@@ -136,7 +136,7 @@ class UiSettings private constructor(context: Context) {
         Visual.entries.firstOrNull { it.name == prefs.getString(KEY_VISUAL, null) } ?: Visual.Off,
     )
 
-    /** What moves with the music above the title, on the layout with the bar. */
+    /** What moves with the music on Now playing. A visual since taken out reads as Off. */
     val visual: StateFlow<Visual> = _visual.asStateFlow()
 
     fun setVisual(visual: Visual) {
@@ -144,16 +144,14 @@ class UiSettings private constructor(context: Context) {
         if (!DemoMode.enabled) prefs.edit { putString(KEY_VISUAL, visual.name) }
     }
 
-    private val _glow = MutableStateFlow(
-        ScreenGlow.entries.firstOrNull { it.name == prefs.getString(KEY_GLOW, null) } ?: ScreenGlow.Off,
-    )
+    private val _onScreen = MutableStateFlow(prefs.getBoolean(KEY_ON_SCREEN, false))
 
-    /** The glow round Now playing that moves with the song, in either layout. */
-    val glow: StateFlow<ScreenGlow> = _glow.asStateFlow()
+    /** The on-screen display: Edge over other apps and Now playing on the lock screen. */
+    val onScreen: StateFlow<Boolean> = _onScreen.asStateFlow()
 
-    fun setGlow(glow: ScreenGlow) {
-        _glow.value = glow
-        if (!DemoMode.enabled) prefs.edit { putString(KEY_GLOW, glow.name) }
+    fun setOnScreen(on: Boolean) {
+        _onScreen.value = on
+        if (!DemoMode.enabled) prefs.edit { putBoolean(KEY_ON_SCREEN, on) }
     }
 
     private val _videoKeepsPlaying = MutableStateFlow(prefs.getBoolean(KEY_VIDEO_KEEPS_PLAYING, true))
@@ -228,7 +226,7 @@ class UiSettings private constructor(context: Context) {
         private const val KEY_THEME = "theme"
         private const val KEY_PLAYER_LAYOUT = "player_layout"
         private const val KEY_VISUAL = "visual"
-        private const val KEY_GLOW = "screen_glow"
+        private const val KEY_ON_SCREEN = "on_screen"
         private const val KEY_VIDEO_KEEPS_PLAYING = "video_keeps_playing"
         private const val KEY_NAME = "name"
         private const val KEY_NAME_ASKED = "name_asked"

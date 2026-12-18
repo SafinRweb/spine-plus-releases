@@ -4,6 +4,7 @@ import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -137,6 +138,26 @@ class SoundLevelsTest {
         val bands = FloatArray(SoundLevels.BANDS) { 1f }
         assertEquals(0f, SoundLevels.heard(bands, IntArray(1)), 0f)
         assertTrue(bands.all { it == 0f })
+    }
+
+    @Test
+    fun playingWithoutReportsStillMoves() {
+        SoundLevels.outputPlaying = true
+        try {
+            play(0.5f) { tone(300.0, it) }
+            heardAt(300_000)
+            // The output stops saying what is heard, but sound is still coming out.
+            Thread.sleep(250)
+            val bands = FloatArray(SoundLevels.BANDS)
+            assertTrue(SoundLevels.heard(bands, IntArray(3)) > 0.5f)
+            assertTrue(loudestBand(bands) in 10..11)
+            assertFalse(SoundLevels.exact)
+            // Nothing measured for a while: nothing is going through.
+            Thread.sleep(300)
+            assertEquals(0f, SoundLevels.heard(bands, IntArray(3)), 0f)
+        } finally {
+            SoundLevels.outputPlaying = false
+        }
     }
 
     @Test

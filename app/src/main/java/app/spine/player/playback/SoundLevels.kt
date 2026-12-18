@@ -51,6 +51,21 @@ object SoundLevels {
 
     const val UNKNOWN = Long.MIN_VALUE
 
+    /**
+     * Whether sound is coming out: told by the audio output on play and pause. Lets the
+     * visuals keep moving, a little less exactly, if the place being heard goes unreported.
+     */
+    @Volatile
+    var outputPlaying = false
+
+    /** Whether the last [heard] found the exact moment (true) or fell back on a guess (false). */
+    @Volatile
+    var exact = true
+        private set
+
+    /** Without a report of what is heard, the readings are shown this long after they were made. */
+    private const val GUESS_BEHIND_NANOS = 200_000_000L
+
     /** What [heard] counts: the kick drum, the snare, the hi-hats. */
     const val KICK = 0
     const val SNARE = 1
@@ -62,6 +77,7 @@ object SoundLevels {
     private val readings = Array(SLOTS) { FloatArray(BANDS) }
     private val loudness = FloatArray(SLOTS)
     private val hits = Array(SLOTS) { IntArray(HIT_KINDS) }
+    private val madeAt = LongArray(SLOTS)
     private var next = 0
     private var count = 0
 
@@ -83,6 +99,7 @@ object SoundLevels {
         bands.copyInto(readings[next])
         loudness[next] = level
         counts.copyInto(hits[next])
+        madeAt[next] = System.nanoTime()
         next = (next + 1) % SLOTS
         if (count < SLOTS) count++
     }
@@ -97,8 +114,16 @@ object SoundLevels {
      */
     fun heard(into: FloatArray, counts: IntArray): Float = synchronized(lock) {
         val now = System.nanoTime()
-        // No report for a while: the output is paused or stopped.
-        if (heardUs == UNKNOWN || now - heardAtNanos > 150_000_000L) return silence(into)
+        val index = exactly(now) ?: guessed(now) ?: return silence(into)
+        readings[index].copyInto(into)
+        for (kind in 0 until minOf(counts.size, HIT_KINDS)) counts[kind] = hits[index][kind]
+        loudness[index]
+    }
+
+    /** The reading for the moment the output says is being heard, if it says. */
+    private fun exactly(now: Long): Int? {
+        // No report for a while: the output is paused, stopped, or not reporting.
+        if (heardUs == UNKNOWN || now - heardAtNanos > 150_000_000L) return null
         val wantedUs = heardUs + ((now - heardAtNanos) / 1000L * speed).toLong() + SCREEN_AHEAD_US
         var index = -1
         for (back in 1..count) {
@@ -108,10 +133,28 @@ object SoundLevels {
                 break
             }
         }
-        if (index < 0 || wantedUs - stamps[index] > 100_000L) return silence(into)
-        readings[index].copyInto(into)
-        for (kind in 0 until minOf(counts.size, HIT_KINDS)) counts[kind] = hits[index][kind]
-        loudness[index]
+        if (index < 0 || wantedUs - stamps[index] > 100_000L) return null
+        exact = true
+        return index
+    }
+
+    /**
+     * While sound is coming out but the exact moment cannot be found: the reading made a
+     * little while ago, about as long as sound waits in the output before it is heard.
+     */
+    private fun guessed(now: Long): Int? {
+        if (!outputPlaying || count == 0) return null
+        val newest = (next - 1 + SLOTS) % SLOTS
+        // Nothing measured lately: nothing is going through.
+        if (now - madeAt[newest] > 400_000_000L) return null
+        for (back in 1..count) {
+            val slot = (next - back + SLOTS) % SLOTS
+            if (now - madeAt[slot] >= GUESS_BEHIND_NANOS || back == count) {
+                exact = false
+                return slot
+            }
+        }
+        return null
     }
 
     private fun silence(into: FloatArray): Float {

@@ -145,19 +145,16 @@ fun NowPlayingScreen(
     onCycleRepeat: () -> Unit,
     isFavourite: Boolean,
     onToggleFavourite: () -> Unit,
-    /** What moves with the music above the title; shown only with the bar layout. */
-    visual: Visual = Visual.Off,
     /** The user's own picture behind the song, and how far it is darkened, 0 to 1. */
     backdrop: ImageBitmap? = null,
     dim: Float = 0f,
-    /** A glow round the screen that moves with the song, in either layout. */
-    glow: ScreenGlow = ScreenGlow.Off,
+    /** What moves with the music, in the app's own colours. */
+    visual: Visual = Visual.Off,
 ) {
-    val glowState = rememberScreenGlow(glow)
+    val moving = rememberVisual(visual, visualColours(Play))
     if (layout == PlayerLayout.Bar) {
         NowPlayingWithBar(
-            glowState = glowState,
-            visual = visual,
+            moving = moving,
             backdrop = backdrop,
             dim = dim,
             nowPlaying = nowPlaying,
@@ -227,20 +224,20 @@ fun NowPlayingScreen(
             .fillMaxSize()
             .drawBehind {
                 drawRect(Ink)
-                // The user's picture shows through the blue a little as well.
+                // The user's picture, and the Aura, show through the blue a little as well.
                 backdrop?.let { drawBackdrop(it, dim) }
-                glowState?.run { under(Play) }
+                moving?.run { behind() }
                 val filled = size.height * fraction
                 drawRect(
                     Play,
                     Offset(0f, size.height - filled),
                     Size(size.width, filled),
-                    alpha = if (backdrop != null) 0.85f else 1f,
+                    alpha = if (backdrop != null || moving?.visual == Visual.Aura) 0.85f else 1f,
                 )
             }
             .drawWithContent {
                 drawContent()
-                glowState?.run { over(Play) }
+                moving?.run { over() }
             }
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
@@ -543,8 +540,7 @@ private val BarHeight = 56.dp
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NowPlayingWithBar(
-    glowState: ScreenGlowState?,
-    visual: Visual,
+    moving: VisualState?,
     backdrop: ImageBitmap?,
     dim: Float,
     nowPlaying: NowPlaying,
@@ -605,11 +601,11 @@ private fun NowPlayingWithBar(
             .drawBehind {
                 drawRect(Ink)
                 backdrop?.let { drawBackdrop(it, dim) }
-                glowState?.run { under(Play) }
+                moving?.run { behind() }
             }
             .drawWithContent {
                 drawContent()
-                glowState?.run { over(Play) }
+                moving?.run { over() }
             }
             .safeDrawingPadding()
             .padding(top = 20.dp, bottom = 24.dp),
@@ -649,12 +645,12 @@ private fun NowPlayingWithBar(
             }
         }
 
-        // A visual, if the user picked one, fills the space above the title.
-        if (visual != Visual.Off) {
-            SoundVisual(
-                visual = visual,
-                modifier = Modifier
-                    .weight(1.15f)
+        // The Ring fills the space above the title.
+        if (moving?.visual == Visual.Ring) {
+            RingVisual(
+                moving,
+                Modifier
+                    .weight(1.3f)
                     .fillMaxWidth()
                     .padding(top = 12.dp),
             )
@@ -667,7 +663,7 @@ private fun NowPlayingWithBar(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(start = 20.dp, top = if (visual != Visual.Off) 8.dp else 16.dp, end = 20.dp, bottom = 20.dp),
+                .padding(start = 20.dp, top = 16.dp, end = 20.dp, bottom = 20.dp),
             transitionSpec = {
                 val from = songChangeDirection
                 (slideInHorizontally(tween(380, easing = FastOutSlowInEasing)) { from * it / 4 } +

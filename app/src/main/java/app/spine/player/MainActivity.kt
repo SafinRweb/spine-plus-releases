@@ -11,6 +11,7 @@ import android.os.SystemClock
 import android.view.View
 import android.view.ViewTreeObserver
 import app.spine.player.ui.DemoMode
+import app.spine.player.onscreen.AppInFront
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -131,6 +132,16 @@ class MainActivity : ComponentActivity() {
 
     private fun showPlayingIfAsked(intent: Intent?) {
         if (intent?.action == ACTION_SHOW_PLAYING && hasAudioPermission()) viewModel.askToShowPlaying()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AppInFront.set(true)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        AppInFront.set(false)
     }
 
     override fun onResume() {

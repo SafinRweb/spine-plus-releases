@@ -1,6 +1,7 @@
 package app.spine.player.playback
 
 import android.app.PendingIntent
+import app.spine.player.onscreen.OnScreenDisplay
 import android.content.Intent
 import android.content.Context
 import android.media.AudioDeviceCallback
@@ -82,12 +83,20 @@ class PlaybackService : MediaSessionService() {
 
                     override fun play() {
                         playing = true
+                        SoundLevels.outputPlaying = true
                         super.play()
                     }
 
                     override fun pause() {
                         playing = false
+                        SoundLevels.outputPlaying = false
                         super.pause()
+                    }
+
+                    override fun reset() {
+                        playing = false
+                        SoundLevels.outputPlaying = false
+                        super.reset()
                     }
 
                     override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
@@ -159,7 +168,10 @@ class PlaybackService : MediaSessionService() {
             .build()
 
         restore(player)
+        onScreen = OnScreenDisplay(this, player).also { it.start() }
     }
+
+    private var onScreen: OnScreenDisplay? = null
 
     private val sleepNow = Runnable {
         mediaSession?.player?.pause()
@@ -188,6 +200,8 @@ class PlaybackService : MediaSessionService() {
         audioShaper = null
         headphonesWatch?.let { (getSystemService(AUDIO_SERVICE) as AudioManager).unregisterAudioDeviceCallback(it) }
         headphonesWatch = null
+        onScreen?.stop()
+        onScreen = null
         scope.cancel()
         mediaSession?.run {
             player.release()

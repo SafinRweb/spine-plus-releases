@@ -32,6 +32,9 @@
     <!-- To hand a newer version of the app to Android's installer. Android still asks the
          user, and installs only a file signed with the same key as this app. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- The on-screen display, only if the user switches it on in Look: the Edge bars over
+         other apps, and Now playing in front of the lock screen. Android asks the user. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <application
         android:allowBackup="true"
@@ -88,6 +91,17 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <!-- Now playing in front of the lock screen, for the on-screen display. Its own task,
+             kept out of recent apps, so it never brings the rest of the app with it. -->
+        <activity
+            android:name=".onscreen.LockScreenActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Spine" />
 
         <!-- Exported so the system, Bluetooth devices and headset buttons can reach the session. -->
         <service
